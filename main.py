@@ -45,6 +45,7 @@ import sys
 import socks
 
 import logging
+import hashlib
 
 # Настраиваем логирование
 
@@ -939,6 +940,43 @@ async def ontime(interaction: discord.Interaction, name: str = None, invisible: 
         return await interaction.followup.send(
             "За последние семь дней у тебя не было ни дня онлайна! Извиняться будешь на коленях."
         )
+
+
+@tree_commands.command(
+    name="get_proxy",
+    description="Получить свой личный прокси",
+    guild=discord.Object(id=guild_id),
+)
+async def get_proxy_command(interaction: discord.Interaction):
+    await interaction.response.defer(ephemeral=True)
+    member = interaction.user
+    if thisUserCanChange(member):
+        return await interaction.followup.send("")
+    correct_members = await getCorrectMembers()
+    time_users = parsTimeAllUsers()
+    name = re.sub(r"[\W]", "", member.display_name).lower()
+    for user in time_users:
+        if name == user["name"].lower() or max(
+            [
+                (mem["name"] == user["name"] and mem["id"] == member.id)
+                for mem in correct_members
+            ]
+        ):
+            name = user["name"]
+            break
+    md5 = hashlib.md5(str(name + sftp_auth["passwordRCON"]).encode()).hexdigest()
+    return await interaction.followup.send(
+        f"""
+Инструкция по загрузке и настройке клиента: https://...
+Вы можете воспользоваться ссылкой выше, загрузив клиент и импортировав в него один из файлов конфигурации.
+Или же используйте свой клиент, но тогда вам нужно будет произвести его настройку самостоятельно, данные для этого указаны ниже.
+Тип подключения: Socks5
+Ip: ||{...}||
+Port: {...}
+Login: {name}
+Password: ||{md5}||
+"""
+    )
 
 
 @tree_commands.command(
