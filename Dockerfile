@@ -1,5 +1,5 @@
 # Используем базовый образ Python
-FROM python:3.11.11
+FROM python:3.13.2
 
 # Установка зависимостей
 COPY requirements.txt .
@@ -12,8 +12,6 @@ WORKDIR /hg_bot_roles
 # Копирование файлов в директорию приложения
 COPY . .
 
-# Установка переменных окружения
-ENV http_proxy=http://localhost:2080
 
 # Команда для запуска вашего скрипта
 CMD ["python", "main.py"]

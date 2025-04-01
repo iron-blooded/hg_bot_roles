@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import io
 import multiprocessing.connection
 import os
 import traceback
@@ -46,6 +47,7 @@ import socks
 
 import logging
 import hashlib
+from proxy import Proxy
 
 # Настраиваем логирование
 
@@ -86,7 +88,7 @@ ch.setFormatter(CustomFormatter())
 logger.addHandler(ch)
 
 
-for i in ["HG_discord_token"]:
+for i in ["HG_discord_token", "oun_proxy_data"]:
     if i not in os.environ:
         logger.error(f"У вас не объявлена переменная среды '{i}'")
         sys.exit()
@@ -104,6 +106,8 @@ channel_online_id = 1061084588996300800
 """канал, который счетчик онлайна"""
 channel_reaction_id = 1083268762859474974
 """канал, на сообщения в котором люди ставят реакцию для получения роли кураторки"""
+channel_proxifier_id = 1355816503928426516
+"""канал, в котором ласт сообщение содержит файлы с конфигами"""
 
 intents = discord.Intents.default()
 intents.members = True
@@ -115,6 +119,16 @@ else:
         intents=intents,
     )
 tree_commands = app_commands.CommandTree(client)
+oun_proxy = json.loads(os.environ.get("oun_proxy_data"))
+oun_proxy = Proxy(
+    ip=oun_proxy["ip"],
+    login_http=oun_proxy["login_http"],
+    login_ssh=oun_proxy["login_ssh"],
+    password_http=oun_proxy["password_http"],
+    password_ssh=oun_proxy["password_ssh"],
+    port_http=oun_proxy["port_http"],
+    port_socks=oun_proxy["port_socks"],
+)
 
 
 all_roles = [  # Все роли и время необходимое для их выдачи
@@ -145,15 +159,13 @@ hg_roles = {  # Время, на сколько дается каждая рол
     "💳HG++": 5,
     "💳HG++!": 7,
 }
-blacklist_roles = (
-    [  # Черный список ролей, при наличии которых учатник будет пропускаться
-        "Больничный",
-        "unverified",
-        "Антиквариат",
-        "В бане",
-        "Бывший Участник",
-    ]
-)
+blacklist_roles = [  # Черный список ролей, при наличии которых учаcтник будет пропускаться
+    # "Больничный",
+    "unverified",
+    "Антиквариат",
+    "В бане",
+    "Бывший Участник",
+]
 whitelist_roles = [  # Список ролей, хоть одна из которых должна быть у пользователя
     "Участник",
 ]
@@ -627,9 +639,15 @@ async def setRoles(user: {"name": str, "time": int, "roles": [str, ...]}, member
     elif not await checkCorrectNameInDiscord(member):  # type: ignore
         await member.edit(nick=f"НЕВЕРНЫЙ НИК ({member.display_name})"[:32])
         return
+    oun_proxy.users_auth[user["name"]] = "hg"
     roles_add = []
     roles_remove = []
     for role_name in user["roles"] + hg_correct:
+        if role_name in hg_correct:
+            oun_proxy.users_auth[user["name"]] = max(
+                re.sub(r"[^a-zA-Z+]", "", role_name).lower(),
+                oun_proxy.users_auth[user["name"]],
+            )
         if role_name.replace("!", "") not in member_roles and check_role_HG(
             hg_correct, role_name
         ):
@@ -748,6 +766,7 @@ async def update_roles(user_need_update: discord.Member = None) -> None:  # type
     guild = get_guild(client)
     users_list = sorted(users_list, key=lambda user: user["time"], reverse=True)
     correct_members = await getCorrectMembers()
+    oun_proxy.users_auth = {}
     for member in [user_need_update] if user_need_update else guild.members:
         if member.bot:
             continue
@@ -772,6 +791,7 @@ async def update_roles(user_need_update: discord.Member = None) -> None:  # type
                 }
             ]
             await setRoles(addRoles(user)[0], member, guild, hg_correct)
+    oun_proxy.update(sftp_auth["passwordRCON"] * 2)
     logger.info("Проверка додиков окончена")
 
 
@@ -950,8 +970,8 @@ async def ontime(interaction: discord.Interaction, name: str = None, invisible: 
 async def get_proxy_command(interaction: discord.Interaction):
     await interaction.response.defer(ephemeral=True)
     member = interaction.user
-    if thisUserCanChange(member):
-        return await interaction.followup.send("")
+    if not thisUserCanChange(member):
+        return await interaction.followup.send("Не положено.")
     correct_members = await getCorrectMembers()
     time_users = parsTimeAllUsers()
     name = re.sub(r"[\W]", "", member.display_name).lower()
@@ -964,18 +984,39 @@ async def get_proxy_command(interaction: discord.Interaction):
         ):
             name = user["name"]
             break
-    md5 = hashlib.md5(str(name + sftp_auth["passwordRCON"]).encode()).hexdigest()
+    md5 = hashlib.md5(str(name + (sftp_auth["passwordRCON"] * 2)).encode()).hexdigest()
+    channel = client.get_channel(channel_proxifier_id)
+    # обработка вложенных файлов
+    message = None
+    async for message in channel.history(limit=1):
+        message = message
+        break
+    processed_files = []
+    for attachment in message.attachments:
+        file_bytes = await attachment.read()
+        try:
+            content = file_bytes.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        content = content.replace("__IP__", oun_proxy.ip)
+        content = content.replace("__SOCKS__", str(oun_proxy.port_socks))
+        content = content.replace("__LOGIN__", name)
+        content = content.replace("__PASWORD__", md5)
+        processed_file = discord.File(
+            io.BytesIO(content.encode("utf-8")), filename=attachment.filename
+        )
+        processed_files.append(processed_file)
     return await interaction.followup.send(
         f"""
-Инструкция по загрузке и настройке клиента: https://...
-Вы можете воспользоваться ссылкой выше, загрузив клиент и импортировав в него один из файлов конфигурации.
-Или же используйте свой клиент, но тогда вам нужно будет произвести его настройку самостоятельно, данные для этого указаны ниже.
+**Инструкция по загрузке и настройке клиента**: https://teletype.in/@post_auto_1984/YvSvwpzhu3t
 Тип подключения: Socks5
-Ip: ||{...}||
-Port: {...}
+Ip: ||{oun_proxy.ip}||
+Port: {oun_proxy.port_socks}
 Login: {name}
 Password: ||{md5}||
-"""
+""",
+        files=processed_files,
+        suppress_embeds=True,
     )
 
 
