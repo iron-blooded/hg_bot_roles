@@ -52,7 +52,7 @@ def process_file(file: str, user_dict: dict):
         elif find_tag is not None:
             if "bandlim" in line:
                 l = line.split(" ")
-                l[2] = ",".join(dict_tags[find_tag])
+                l[2] = ",".join(sorted(dict_tags[find_tag]))
                 lines[i] = " ".join(l)
             else:
                 find_tag = None
@@ -174,12 +174,12 @@ class Proxy:
     def update_config(self, need_auto_pull_config=True):
         """Вызвать обновление конфигурации"""
         if need_auto_pull_config:
-            result = {}
-            for user in self.users_auth.keys():
-                if self.users_auth[user] in result:
-                    result[self.users_auth[user]].append
             all_config = self.get_all_config()
-            self.put_new_config(process_file(all_config, self.users_auth))
+            new_config = process_file(all_config, self.users_auth)
+            if all_config != new_config:
+                self.put_new_config(new_config)
+            else:
+                return
         requests.get(
             f"http://{self.ip}:{self.port_http}/R",
             headers=self.headers_http,
@@ -193,15 +193,16 @@ class Proxy:
     def set_user_auth(self, logins: list[str], dust: str):
         """Задать список пользователей, которые имеют доступ к прокси"""
         data = []
-        for login in logins:
+        for login in sorted(logins):
             data.append(
                 f"{login}:CL:{hashlib.md5(str(login + dust).encode()).hexdigest()}"
             )
         data = "\n".join(data)
         users = self.get_user_auth()
-        users = insert_between_automata(users, data)
-        with self.generate_SFTP_client().open("/3proxy/.proxyauth", "w") as f:
-            f.write(users)
+        new_users = insert_between_automata(users, data)
+        if new_users != users:
+            with self.generate_SFTP_client().open("/3proxy/.proxyauth", "w") as f:
+                f.write(new_users)
         return
 
     def update(self, dust: str):

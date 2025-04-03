@@ -849,7 +849,7 @@ async def on_raw_reaction_remove(payload: discord.RawReactionActionEvent):
 
 @client.event
 async def on_member_join(member: discord.User):
-    await member.add_roles(discord.utils.get(get_guild(client).roles, name=blacklist_roles[1]))  # type: ignore
+    await member.add_roles(discord.utils.get(get_guild(client).roles, name="unverified"))  # type: ignore
 
 
 def listTimeToText(list):
