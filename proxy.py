@@ -180,11 +180,11 @@ class Proxy:
                 self.put_new_config(new_config)
             else:
                 return
-        requests.get(
-            f"http://{self.ip}:{self.port_http}/R",
-            headers=self.headers_http,
-            verify=False,
-        )
+        # requests.get(
+        #     f"http://{self.ip}:{self.port_http}/R",
+        #     headers=self.headers_http,
+        #     verify=False,
+        # )
 
     def get_user_auth(self) -> str:
         """Возвращает полное содержание файла с пользователями"""
