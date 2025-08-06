@@ -249,13 +249,13 @@ async def on_ready():
             online = ping.pingHG(
                 ip=sftp_auth["ip"], port=sftp_auth["portGAME"], users=ping_parser
             )
-            try:
-                google_sheets.append_online_status(getNowTime(), online[1])
-            except:
-                logger.warning(
-                    "Ошибка при попытка заполнить в таблицу онлайн\n"
-                    + traceback.format_exc()
-                )
+            # try:
+            #     google_sheets.append_online_status(getNowTime(), online[1])
+            # except:
+            #     logger.warning(
+            #         "Ошибка при попытка заполнить в таблицу онлайн\n"
+            #         + traceback.format_exc()
+            #     )
             if online[-1]:
                 if True or time_chanel_edit + 60 * 10 < time.time():
                     try:
