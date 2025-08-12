@@ -12,19 +12,6 @@ if platform.system() != "Windows":
     import signal
 
 
-def connectAndSendMessage(ip: str, port: int, password: str, messages: list):
-    port = int(port)
-    connect = MCRcon(host=ip, port=port, password=password)
-    connect.connect()
-    if type(messages) == str:
-        messages = [messages]
-    for command in messages:
-        print(f"{command}: {connect.command(command)}")
-    connect.disconnect()
-    sleep(1)
-    return True
-
-
 class MCRconException(Exception):
     pass
 
@@ -154,3 +141,51 @@ class MCRcon(object):
         result = self._send(2, command)
         time.sleep(0.003)  # MC-72390 workaround
         return result
+
+    def connectAndSendMessage(self, messages: list):
+        self.connect()
+        result = []
+        if type(messages) == str:
+            messages = [messages]
+        for command in messages:
+            result.append(self.command(command))
+        self.disconnect()
+        sleep(1)
+        return result
+
+    def getListPlayers(self) -> list|None:
+        """Получить имена игроков на сервере"""
+        def remove_formatting(s):
+            result = []
+            i = 0
+            while i < len(s):
+                if s[i] == '§':
+                    i += 2  # Пропускаем символ '§' и следующий за ним символ
+                else:
+                    result.append(s[i])
+                    i += 1
+            return ''.join(result)
+
+        try:
+            lines = str(self.connectAndSendMessage("list")[0]).strip().splitlines()
+        except Exception as e:
+            print(f"Ошибка при получении списка игроков: {e}")
+            return None
+        player_names = []
+        
+        for line in lines[1:]:  # Пропускаем первую строку (она без имён)
+            if ':' not in line:
+                continue
+                
+            # Разделяем строку на части после двоеточия
+            _, names_part = line.split(':', 1)
+            # Удаляем все форматирующие коды
+            clean_names = remove_formatting(names_part.strip())
+            # Разделяем имена по запятым и убираем лишние пробелы
+            names = [name.strip() for name in clean_names.split(',') if name.strip()]
+            
+            player_names.extend(names)
+
+        # Удаляем игроков, которые содержат строку [HIDDEN]
+        player_names = [name for name in player_names if "[HIDDEN]" not in name]
+        return player_names

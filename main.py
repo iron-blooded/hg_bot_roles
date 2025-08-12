@@ -47,7 +47,6 @@ import socks
 
 import logging
 import hashlib
-from proxy import Proxy
 
 # Настраиваем логирование
 
@@ -82,13 +81,15 @@ class CustomFormatter(logging.Formatter):
 logger = logging.getLogger("bot_roles")
 logger.setLevel(getattr(logging, os.getenv("LOG_LEVEL", "INFO").upper(), logging.INFO))
 
+McRcon = None
+
 # Создаём StreamHandler и задаём кастомный форматтер
 ch = logging.StreamHandler()
 ch.setFormatter(CustomFormatter())
 logger.addHandler(ch)
 
 
-for i in ["HG_discord_token", "oun_proxy_data"]:
+for i in ["HG_discord_token"]:
     if i not in os.environ:
         logger.error(f"У вас не объявлена переменная среды '{i}'")
         sys.exit()
@@ -119,16 +120,6 @@ else:
         intents=intents,
     )
 tree_commands = app_commands.CommandTree(client)
-oun_proxy = json.loads(os.environ.get("oun_proxy_data"))
-oun_proxy = Proxy(
-    ip=oun_proxy["ip"],
-    login_http=oun_proxy["login_http"],
-    login_ssh=oun_proxy["login_ssh"],
-    password_http=oun_proxy["password_http"],
-    password_ssh=oun_proxy["password_ssh"],
-    port_http=oun_proxy["port_http"],
-    port_socks=oun_proxy["port_socks"],
-)
 
 
 all_roles = [  # Все роли и время необходимое для их выдачи
@@ -214,8 +205,13 @@ sftp_auth = {
 
 @client.event
 async def on_ready():
-    global all_roles_list, all_roles, blacklist_roles
+    global all_roles_list, all_roles, blacklist_roles, McRcon
     await updateSFTPauth()
+    McRcon = mineflayer.MCRcon(
+        host=sftp_auth["ip"],
+        port=sftp_auth["portRCON"],
+        password=sftp_auth["passwordRCON"]
+    )
     await tree_commands.sync(guild=discord.Object(id=guild_id))
     await client.wait_until_ready()
     getTodayOnTime()
@@ -236,7 +232,7 @@ async def on_ready():
             __temp__.append(i)
     all_roles_list = __temp__
     del __temp__
-    ping_parser = ping.Parser("", 14 / 88)
+    # ping_parser = ping.Parser("", 14 / 88)
     time_chanel_edit = 0
     logger.info("Бот запущен!")
     await deleteOutHG()
@@ -246,9 +242,7 @@ async def on_ready():
             if True or getNowTime().hour <= 6 and getNowTime().hour >= 1:
                 await update_roles()
                 logger.info("Все пользователи пущены по кругу")
-            online = ping.pingHG(
-                ip=sftp_auth["ip"], port=sftp_auth["portGAME"], users=ping_parser
-            )
+            online = McRcon.getListPlayers()
             # try:
             #     google_sheets.append_online_status(getNowTime(), online[1])
             # except:
@@ -256,11 +250,11 @@ async def on_ready():
             #         "Ошибка при попытка заполнить в таблицу онлайн\n"
             #         + traceback.format_exc()
             #     )
-            if online[-1]:
-                if True or time_chanel_edit + 60 * 10 < time.time():
+            if online != None:
+                if True or time_chanel_edit + 60 * 15 < time.time():
                     try:
                         await client.change_presence(
-                            activity=discord.Game(name=f"HG: {online[0]}/99"),
+                            activity=discord.Game(name=f"HG: {len(online)}/99"),
                             status=discord.Status.online,
                         )
                     except:
@@ -268,7 +262,7 @@ async def on_ready():
                     time_chanel_edit = time.time()
                     try:
                         await client.get_channel(channel_online_id).edit(
-                            name=f"Онлайн: {online[0]}"
+                            name=f"Онлайн: {len(online)}"
                         )
                     except:
                         logger.warning(
@@ -639,15 +633,9 @@ async def setRoles(user: {"name": str, "time": int, "roles": [str, ...]}, member
     elif not await checkCorrectNameInDiscord(member):  # type: ignore
         await member.edit(nick=f"НЕВЕРНЫЙ НИК ({member.display_name})"[:32])
         return
-    oun_proxy.users_auth[user["name"]] = "hg"
     roles_add = []
     roles_remove = []
     for role_name in user["roles"] + hg_correct:
-        if role_name in hg_correct:
-            oun_proxy.users_auth[user["name"]] = max(
-                re.sub(r"[^a-zA-Z+]", "", role_name).lower(),
-                oun_proxy.users_auth[user["name"]],
-            )
         if role_name.replace("!", "") not in member_roles and check_role_HG(
             hg_correct, role_name
         ):
@@ -667,10 +655,10 @@ async def setRoles(user: {"name": str, "time": int, "roles": [str, ...]}, member
             )
             role_name = role_name.replace("💳", "").replace("💷", "")
             try:
-                mineflayer.connectAndSendMessage(
-                    ip=sftp_auth["ip"],
-                    port=sftp_auth["portRCON"],
-                    password=sftp_auth["passwordRCON"],
+                McRcon.connectAndSendMessage(
+                    # ip=sftp_auth["ip"],
+                    # port=sftp_auth["portRCON"],
+                    # password=sftp_auth["passwordRCON"],
                     # ([
                     #     f"/lp user {user['name']} parent removetemp hg+",
                     # ] if 'hg++' in role_name.lower() else [f"/lp user {user['name']} parent removetemp hg++"]) +
@@ -766,7 +754,6 @@ async def update_roles(user_need_update: discord.Member = None) -> None:  # type
     guild = get_guild(client)
     users_list = sorted(users_list, key=lambda user: user["time"], reverse=True)
     correct_members = await getCorrectMembers()
-    oun_proxy.users_auth = {}
     for member in [user_need_update] if user_need_update else guild.members:
         if member.bot:
             continue
@@ -791,7 +778,6 @@ async def update_roles(user_need_update: discord.Member = None) -> None:  # type
                 }
             ]
             await setRoles(addRoles(user)[0], member, guild, hg_correct)
-    oun_proxy.update(sftp_auth["passwordRCON"] * 2)
     logger.info("Проверка додиков окончена")
 
 
@@ -998,8 +984,8 @@ async def get_proxy_command(interaction: discord.Interaction):
             content = file_bytes.decode("utf-8")
         except UnicodeDecodeError:
             continue
-        content = content.replace("__IP__", oun_proxy.ip)
-        content = content.replace("__SOCKS__", str(oun_proxy.port_socks))
+        content = None # content.replace("__IP__", oun_proxy.ip)
+        content = None # content.replace("__SOCKS__", str(oun_proxy.port_socks))
         content = content.replace("__LOGIN__", name)
         content = content.replace("__PASWORD__", md5)
         processed_file = discord.File(
@@ -1010,8 +996,8 @@ async def get_proxy_command(interaction: discord.Interaction):
         f"""
 **Инструкция по загрузке и настройке клиента**: https://teletype.in/@post_auto_1984/YvSvwpzhu3t
 Тип подключения: Socks5
-Ip: ||{oun_proxy.ip}||
-Port: {oun_proxy.port_socks}
+Ip: ||{None}||
+Port: {None}
 Login: {name}
 Password: ||{md5}||
 """,
@@ -1045,7 +1031,7 @@ async def ontimetop(interaction: discord.Interaction, invisible: bool = True):
 )
 async def online(interaction: discord.Interaction, invisible: bool = True):
     await interaction.response.defer(ephemeral=invisible)
-    users = ping.pingHG(ip=sftp_auth["ip"], port=sftp_auth["portGAME"])[1]
+    users = McRcon.getListPlayers()
     return await interaction.followup.send(
         f"Игроки: `{', '.join(users)}`" if users else "Игроков нет. Что за дела?"
     )

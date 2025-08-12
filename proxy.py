@@ -99,7 +99,11 @@ class Proxy:
         self.port_socks = port_socks
         self.users_auth = {}
         self.sftp_connect = None
-        self.sftp_connect = self.generate_SFTP_client()
+        try:
+            self.sftp_connect = self.generate_SFTP_client()
+        except:
+            print("Ошибка при подключении к SFTP серверу")
+            self.sftp_connect = None
         return
 
     def generate_SFTP_client(self) -> paramiko.SFTPClient:
@@ -113,23 +117,22 @@ class Proxy:
         ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
         sftp = None
         while sftp == None:
-            try:
-                ssh.connect(
-                    hostname=self.ip,
-                    port=22,
-                    username=self.login_ssh,
-                    password=self.password_ssh,
-                    look_for_keys=False,
-                    allow_agent=False,
-                )
-                sftp = ssh.open_sftp()
-            except Exception:
-                print("Ошибка ssh")
-                sleep(30)
+            ssh.connect(
+                hostname=self.ip,
+                port=22,
+                username=self.login_ssh,
+                password=self.password_ssh,
+                look_for_keys=False,
+                allow_agent=False,
+            )
+            sftp = ssh.open_sftp()
         self.ssh = ssh
         return sftp
 
     def getSFTPfile(self, patch: str) -> str:
+        if self.sftp_connect is None:
+            print("Ошибка прокси: нет SFTP соединения")
+            return ""
         file = None
         sftp = self.sftp_connect
         if sftp is None or sftp.get_channel() is None or not sftp.get_channel().active:
@@ -187,10 +190,16 @@ class Proxy:
         # )
 
     def get_user_auth(self) -> str:
+        if self.sftp_connect is None:
+            print("Ошибка прокси: нет SFTP соединения")
+            return ""
         """Возвращает полное содержание файла с пользователями"""
         return self.getSFTPfile("/3proxy/.proxyauth")
 
     def set_user_auth(self, logins: list[str], dust: str):
+        if self.sftp_connect is None:
+            print("Ошибка прокси: нет SFTP соединения")
+            return
         """Задать список пользователей, которые имеют доступ к прокси"""
         data = []
         for login in sorted(logins):
@@ -212,5 +221,8 @@ class Proxy:
             self.update_config(need_auto_pull_config=True)
 
     def update_auth(self, dust: str):
+        if self.sftp_connect is None:
+            print("Ошибка прокси: нет SFTP соединения")
+            return
         """Штатно обновить пользователей, имеющих доступ к прокси"""
         self.set_user_auth(self.users_auth.keys(), dust)
