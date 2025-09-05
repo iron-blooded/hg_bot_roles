@@ -48,6 +48,8 @@ import socks
 import logging
 import hashlib
 
+from x_ui import XuiAPI
+
 # Настраиваем логирование
 
 
@@ -89,7 +91,7 @@ ch.setFormatter(CustomFormatter())
 logger.addHandler(ch)
 
 
-for i in ["HG_discord_token"]:
+for i in ["HG_discord_token", "x_ui_data"]:
     if i not in os.environ:
         logger.error(f"У вас не объявлена переменная среды '{i}'")
         sys.exit()
@@ -193,6 +195,15 @@ async def updateSFTPauth():
         )  # Получение данных для sftp аутентификации
 
 
+x_ui= json.loads(os.environ.get("x_ui_data"))
+x_ui_expiry_time = x_ui.get("expiry_time", 7)
+x_ui = XuiAPI(
+    panel_url=x_ui["panel_url"],
+    username=x_ui["username"],
+    password=x_ui["password"],
+    auto_login=True,
+)
+
 sftp_auth = {
     "ip": str,
     "portSFTP": int,
@@ -210,7 +221,7 @@ async def on_ready():
     McRcon = mineflayer.MCRcon(
         host=sftp_auth["ip"],
         port=sftp_auth["portRCON"],
-        password=sftp_auth["passwordRCON"]
+        password=sftp_auth["passwordRCON"],
     )
     await tree_commands.sync(guild=discord.Object(id=guild_id))
     await client.wait_until_ready()
@@ -633,6 +644,7 @@ async def setRoles(user: {"name": str, "time": int, "roles": [str, ...]}, member
     elif not await checkCorrectNameInDiscord(member):  # type: ignore
         await member.edit(nick=f"НЕВЕРНЫЙ НИК ({member.display_name})"[:32])
         return
+    x_ui.extend_or_create_user(email=user["name"], remark="VTR HG", days=x_ui_expiry_time)
     roles_add = []
     roles_remove = []
     for role_name in user["roles"] + hg_correct:
@@ -984,8 +996,8 @@ async def get_proxy_command(interaction: discord.Interaction):
             content = file_bytes.decode("utf-8")
         except UnicodeDecodeError:
             continue
-        content = None # content.replace("__IP__", oun_proxy.ip)
-        content = None # content.replace("__SOCKS__", str(oun_proxy.port_socks))
+        content = None  # content.replace("__IP__", oun_proxy.ip)
+        content = None  # content.replace("__SOCKS__", str(oun_proxy.port_socks))
         content = content.replace("__LOGIN__", name)
         content = content.replace("__PASWORD__", md5)
         processed_file = discord.File(
@@ -995,11 +1007,8 @@ async def get_proxy_command(interaction: discord.Interaction):
     return await interaction.followup.send(
         f"""
 **Инструкция по загрузке и настройке клиента**: https://teletype.in/@post_auto_1984/YvSvwpzhu3t
-Тип подключения: Socks5
-Ip: ||{None}||
-Port: {None}
-Login: {name}
-Password: ||{md5}||
+Строка для вставки (справа есть кнопка "Копировать"):
+||```{x_ui.get_client_link(email=name)}```||
 """,
         files=processed_files,
         suppress_embeds=True,
