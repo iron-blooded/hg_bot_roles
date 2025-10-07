@@ -44,7 +44,7 @@ from time import sleep
 import multiprocessing
 import sys
 import socks
-
+from collections import defaultdict
 import logging
 import hashlib
 
@@ -195,7 +195,7 @@ async def updateSFTPauth():
         )  # Получение данных для sftp аутентификации
 
 
-x_ui= json.loads(os.environ.get("x_ui_data"))
+x_ui = json.loads(os.environ.get("x_ui_data"))
 x_ui_expiry_time = x_ui.get("expiry_time", 7)
 x_ui = XuiAPI(
     panel_url=x_ui["panel_url"],
@@ -644,7 +644,9 @@ async def setRoles(user: {"name": str, "time": int, "roles": [str, ...]}, member
     elif not await checkCorrectNameInDiscord(member):  # type: ignore
         await member.edit(nick=f"НЕВЕРНЫЙ НИК ({member.display_name})"[:32])
         return
-    x_ui.extend_or_create_user(email=user["name"], remark="VTR HG", days=x_ui_expiry_time)
+    x_ui.extend_or_create_user(
+        email=user["name"], remark="VTR HG", days=x_ui_expiry_time
+    )
     roles_add = []
     roles_remove = []
     for role_name in user["roles"] + hg_correct:
@@ -1089,7 +1091,9 @@ async def edit_data(
     description="Удаляет 100 не закрепленных сообщений",
     guild=discord.Object(id=guild_id),
 )
-async def clearall(interaction: discord.Interaction):
+async def clearall(
+    interaction: discord.Interaction,
+):
     def check_pinned(mess):
         return not mess.pinned
 
@@ -1103,6 +1107,73 @@ async def clearall(interaction: discord.Interaction):
         )
     await interaction.channel.purge(check=check_pinned)  # type: ignore
     return await interaction.followup.send("Сообщения удалены")
+
+
+@commands.has_permissions(administrator=False)
+@tree_commands.command(
+    name="mention_members",
+    guild=discord.Object(id=guild_id),
+    description="Упоминание участников (при нужде - с группировкой)",
+)
+async def mention_members(
+    interaction: discord.Interaction, need_group: bool = False, invisible: bool = True
+):
+    def chunk_list(lst, size=40):
+        """Разбивает список на части по size элементов."""
+        lst = list(lst)
+        return [lst[i : i + size] for i in range(0, len(lst), size)]
+
+    async def build_roles_embed(
+        ctx: commands.Context, roles: list[discord.Role], need_group=False
+    ) -> discord.Embed:
+        """Формирует Embed с упоминанием участников по ролям."""
+        embed = discord.Embed(title="Участники:", color=discord.Color.blue())
+
+        seen_members = set()  # кто уже был добавлен
+        for role in roles:
+            members = []
+            for member in role.members:
+                if member not in seen_members:
+                    members.append(member.mention)
+                    seen_members.add(member)
+            if members:
+                if need_group:
+                    embed.add_field(
+                        name=f"𓀀 {role.name}",
+                        value="\n ".join(members),
+                        inline=False,
+                    )
+
+        if not need_group:
+            seen_members = sorted(seen_members, key=lambda m: m.display_name.lower())
+            # seen_members = [i.mention for i in seen_members]
+            memebers_letters = defaultdict(list)
+            for member in seen_members:
+                key = member.display_name.upper()[0]
+                memebers_letters[key].append(member.mention)
+            del seen_members
+            for letter, members in memebers_letters.items():
+                for chunk in chunk_list(members, size=40):
+                    embed.add_field(
+                        name="",
+                        value=f'\n{"\n".join(chunk)}',
+                        inline=False,
+                    )
+        if not embed.fields:
+            embed.description = "❌ Никто не найден."
+
+        return embed
+
+    await interaction.response.defer(ephemeral=invisible)
+    l = [
+        discord.utils.get(interaction.guild.roles, name=r)
+        for r in blacklist_roles
+        if discord.utils.get(interaction.guild.roles, name=r)
+    ]
+    l = l + all_roles_list
+    return await interaction.followup.send(
+        embed=await build_roles_embed(ctx=interaction, roles=l, need_group=need_group)
+    )
 
 
 @client.event
