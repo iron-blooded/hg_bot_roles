@@ -48,7 +48,7 @@ from collections import defaultdict
 import logging
 import hashlib
 
-from x_ui import XuiAPI
+# from x_ui import XuiAPI
 
 # Настраиваем логирование
 
@@ -91,7 +91,7 @@ ch.setFormatter(CustomFormatter())
 logger.addHandler(ch)
 
 
-for i in ["HG_discord_token", "x_ui_data"]:
+for i in ["HG_discord_token"]:
     if i not in os.environ:
         logger.error(f"У вас не объявлена переменная среды '{i}'")
         sys.exit()
@@ -195,14 +195,14 @@ async def updateSFTPauth():
         )  # Получение данных для sftp аутентификации
 
 
-x_ui = json.loads(os.environ.get("x_ui_data"))
-x_ui_expiry_time = x_ui.get("expiry_time", 7)
-x_ui = XuiAPI(
-    panel_url=x_ui["panel_url"],
-    username=x_ui["username"],
-    password=x_ui["password"],
-    auto_login=True,
-)
+# x_ui = json.loads(os.environ.get("x_ui_data"))
+# x_ui_expiry_time = x_ui.get("expiry_time", 7)
+# x_ui = XuiAPI(
+#     panel_url=x_ui["panel_url"],
+#     username=x_ui["username"],
+#     password=x_ui["password"],
+#     auto_login=True,
+# )
 
 sftp_auth = {
     "ip": str,
@@ -644,9 +644,9 @@ async def setRoles(user: {"name": str, "time": int, "roles": [str, ...]}, member
     elif not await checkCorrectNameInDiscord(member):  # type: ignore
         await member.edit(nick=f"НЕВЕРНЫЙ НИК ({member.display_name})"[:32])
         return
-    x_ui.extend_or_create_user(
-        email=user["name"], remark="VTR HG", days=x_ui_expiry_time
-    )
+    # x_ui.extend_or_create_user(
+    #     email=user["name"], remark="VTR HG", days=x_ui_expiry_time
+    # )
     roles_add = []
     roles_remove = []
     for role_name in user["roles"] + hg_correct:
@@ -962,59 +962,59 @@ async def ontime(interaction: discord.Interaction, name: str = None, invisible: 
         )
 
 
-@tree_commands.command(
-    name="get_proxy",
-    description="Получить свой личный прокси",
-    guild=discord.Object(id=guild_id),
-)
-async def get_proxy_command(interaction: discord.Interaction):
-    await interaction.response.defer(ephemeral=True)
-    member = interaction.user
-    if not thisUserCanChange(member):
-        return await interaction.followup.send("Не положено.")
-    correct_members = await getCorrectMembers()
-    time_users = parsTimeAllUsers()
-    name = re.sub(r"[\W]", "", member.display_name).lower()
-    for user in time_users:
-        if name == user["name"].lower() or max(
-            [
-                (mem["name"] == user["name"] and mem["id"] == member.id)
-                for mem in correct_members
-            ]
-        ):
-            name = user["name"]
-            break
-    md5 = hashlib.md5(str(name + (sftp_auth["passwordRCON"] * 2)).encode()).hexdigest()
-    channel = client.get_channel(channel_proxifier_id)
-    # обработка вложенных файлов
-    message = None
-    async for message in channel.history(limit=1):
-        message = message
-        break
-    processed_files = []
-    for attachment in message.attachments:
-        file_bytes = await attachment.read()
-        try:
-            content = file_bytes.decode("utf-8")
-        except UnicodeDecodeError:
-            continue
-        content = None  # content.replace("__IP__", oun_proxy.ip)
-        content = None  # content.replace("__SOCKS__", str(oun_proxy.port_socks))
-        content = content.replace("__LOGIN__", name)
-        content = content.replace("__PASWORD__", md5)
-        processed_file = discord.File(
-            io.BytesIO(content.encode("utf-8")), filename=attachment.filename
-        )
-        processed_files.append(processed_file)
-    return await interaction.followup.send(
-        f"""
-**Инструкция по загрузке и настройке клиента**: https://teletype.in/@post_auto_1984/YvSvwpzhu3t
-Строка для вставки (справа есть кнопка "Копировать"):
-||```{x_ui.get_client_link(email=name)}```||
-""",
-        files=processed_files,
-        suppress_embeds=True,
-    )
+# @tree_commands.command(
+#     name="get_proxy",
+#     description="Получить свой личный прокси",
+#     guild=discord.Object(id=guild_id),
+# )
+# async def get_proxy_command(interaction: discord.Interaction):
+#     await interaction.response.defer(ephemeral=True)
+#     member = interaction.user
+#     if not thisUserCanChange(member):
+#         return await interaction.followup.send("Не положено.")
+#     correct_members = await getCorrectMembers()
+#     time_users = parsTimeAllUsers()
+#     name = re.sub(r"[\W]", "", member.display_name).lower()
+#     for user in time_users:
+#         if name == user["name"].lower() or max(
+#             [
+#                 (mem["name"] == user["name"] and mem["id"] == member.id)
+#                 for mem in correct_members
+#             ]
+#         ):
+#             name = user["name"]
+#             break
+#     md5 = hashlib.md5(str(name + (sftp_auth["passwordRCON"] * 2)).encode()).hexdigest()
+#     channel = client.get_channel(channel_proxifier_id)
+#     # обработка вложенных файлов
+#     message = None
+#     async for message in channel.history(limit=1):
+#         message = message
+#         break
+#     processed_files = []
+#     for attachment in message.attachments:
+#         file_bytes = await attachment.read()
+#         try:
+#             content = file_bytes.decode("utf-8")
+#         except UnicodeDecodeError:
+#             continue
+#         content = None  # content.replace("__IP__", oun_proxy.ip)
+#         content = None  # content.replace("__SOCKS__", str(oun_proxy.port_socks))
+#         content = content.replace("__LOGIN__", name)
+#         content = content.replace("__PASWORD__", md5)
+#         processed_file = discord.File(
+#             io.BytesIO(content.encode("utf-8")), filename=attachment.filename
+#         )
+#         processed_files.append(processed_file)
+#     return await interaction.followup.send(
+#         f"""
+# **Инструкция по загрузке и настройке клиента**: https://teletype.in/@post_auto_1984/YvSvwpzhu3t
+# Строка для вставки (справа есть кнопка "Копировать"):
+# ||```{x_ui.get_client_link(email=name)}```||
+# """,
+#         files=processed_files,
+#         suppress_embeds=True,
+#     )
 
 
 @tree_commands.command(
@@ -1116,7 +1116,11 @@ async def clearall(
     description="Упоминание участников (при нужде - с группировкой)",
 )
 async def mention_members(
-    interaction: discord.Interaction, need_group: bool = False, invisible: bool = True
+    interaction: discord.Interaction,
+    need_group: bool = False,
+    white_list: str = None,
+    black_list: str = None,
+    invisible: bool = True,
 ):
     def chunk_list(lst, size=40):
         """Разбивает список на части по size элементов."""
@@ -1124,7 +1128,11 @@ async def mention_members(
         return [lst[i : i + size] for i in range(0, len(lst), size)]
 
     async def build_roles_embed(
-        ctx: commands.Context, roles: list[discord.Role], need_group=False
+        ctx: commands.Context,
+        roles: list[discord.Role],
+        white_roles: list[discord.Role],
+        black_roles: list[discord.Role],
+        need_group=False,
     ) -> discord.Embed:
         """Формирует Embed с упоминанием участников по ролям."""
         embed = discord.Embed(title="Участники:", color=discord.Color.blue())
@@ -1134,6 +1142,14 @@ async def mention_members(
             members = []
             for member in role.members:
                 if member not in seen_members:
+                    # Фильтруем по белому списку
+                    if white_roles and not min(
+                        [i in member.roles for i in white_roles]
+                    ):
+                        continue
+                    # Фильтруем по черному списку
+                    if black_roles and max([i in member.roles for i in black_roles]):
+                        continue
                     members.append(member.mention)
                     seen_members.add(member)
             if members:
@@ -1164,6 +1180,26 @@ async def mention_members(
 
         return embed
 
+    def parse_role_arguments(role_argument: str) -> list[discord.Role]:
+        """Парсит строку с упоминаниями ролей и возвращает список ролей."""
+        if not role_argument:
+            return []
+
+        # Ищем все упоминания ролей в формате <@&ROLE_ID>
+        role_mentions = re.findall(r"<@&(\d+)>", role_argument)
+        roles = []
+
+        for role_id in role_mentions:
+            role = interaction.guild.get_role(int(role_id))
+            if role:
+                roles.append(role)
+
+        return roles
+
+    # Парсим белый и черный списки
+    white_roles = parse_role_arguments(white_list) if white_list else []
+    black_roles = parse_role_arguments(black_list) if black_list else []
+
     await interaction.response.defer(ephemeral=invisible)
     l = [
         discord.utils.get(interaction.guild.roles, name=r)
@@ -1172,7 +1208,13 @@ async def mention_members(
     ]
     l = l + all_roles_list
     return await interaction.followup.send(
-        embed=await build_roles_embed(ctx=interaction, roles=l, need_group=need_group)
+        embed=await build_roles_embed(
+            ctx=interaction,
+            roles=l,
+            need_group=need_group,
+            white_roles=white_roles,
+            black_roles=black_roles,
+        )
     )
 
 
